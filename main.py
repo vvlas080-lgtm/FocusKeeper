@@ -572,27 +572,75 @@ class FocusApp(BoxLayout):
     def show_settings(self, instance):
         self.current_tab = 'settings'
         self.clear_content()
-        layout = BoxLayout(orientation='vertical', spacing=20, padding=[0, 20, 0, 0])
-        gray_box = BoxLayout(size_hint_y=0.15)
+        
+        # Делаем прокручиваемый список для настроек (чтобы ничего не съезжало)
+        scroll = ScrollView()
+        layout = BoxLayout(orientation='vertical', spacing=20, padding=[10, 10, 10, 10], size_hint_y=None)
+        layout.bind(minimum_height=layout.setter('height'))
+        
+        # --- Серый экран (Инструкция) ---
+        gray_box = BoxLayout(size_hint_y=None, height=60)
         gray_box.add_widget(Label(text='Серый экран (системный)', font_size='18sp', color=TEXT_COLOR))
-        self.gray_switch = Switch(active=(self.db.get_setting('gray_scale') == 'on'))
-        self.gray_switch.bind(active=self.toggle_gray)
-        gray_box.add_widget(self.gray_switch)
+        info_btn = ModernButton(text='Как включить?', size_hint_x=0.5, font_size='14sp')
+        info_btn.bg_color = BTN_SECONDARY
+        info_btn.bind(on_press=self.show_gray_info)
+        gray_box.add_widget(info_btn)
         layout.add_widget(gray_box)
-        block_box = BoxLayout(size_hint_y=0.15, spacing=10)
+
+        # --- Блокировка (Выбор минут) ---
+        block_box = BoxLayout(size_hint_y=None, height=60, spacing=10)
         block_box.add_widget(Label(text='Блокировка (мин)', font_size='16sp', color=TEXT_COLOR))
-        self.block_spinner = Spinner(text='5', values=['5', '10', '15', '30', '60'], font_size='16sp', background_color=INPUT_BG, color=TEXT_COLOR)
+        self.block_spinner = Spinner(text='5', values=['1', '5', '10', '15', '30', '60'], font_size='16sp', background_color=INPUT_BG, color=TEXT_COLOR)
         block_box.add_widget(self.block_spinner)
-        block_btn = ModernButton(text='ВКЛ', font_size='14sp')
+        layout.add_widget(block_box)
+
+        # --- Кнопка ВКЛ (Блокировка) ---
+        block_btn = ModernButton(text='ВКЛЮЧИТЬ БЛОКИРОВКУ', size_hint_y=None, height=60, font_size='16sp')
         block_btn.bg_color = BTN_WARNING
         block_btn.bind(on_press=self.activate_block)
-        block_box.add_widget(block_btn)
-        layout.add_widget(block_box)
-        reset_btn = ModernButton(text='СБРОСИТЬ ВСЕ ДАННЫЕ', size_hint_y=0.15, font_size='14sp')
+        layout.add_widget(block_btn)
+
+        # --- Кнопка Сброса ---
+        reset_btn = ModernButton(text='СБРОСИТЬ ВСЕ ДАННЫЕ', size_hint_y=None, height=60, font_size='16sp')
         reset_btn.bg_color = BTN_DANGER
         reset_btn.bind(on_press=self.reset_data)
         layout.add_widget(reset_btn)
-        self.content.add_widget(layout)
+
+        scroll.add_widget(layout)
+        self.content.add_widget(scroll)
+
+    def show_gray_info(self, instance):
+        content = BoxLayout(orientation='vertical', padding=15, spacing=10)
+        scroll = ScrollView()
+        text_layout = BoxLayout(orientation='vertical', size_hint_y=None, spacing=10)
+        text_layout.bind(minimum_height=text_layout.setter('height'))
+        
+        info_text = (
+            "[b]Зачем нужен серый экран?[/b]\n"
+            "Яркие цвета (красный, синий) вызывают выброс дофамина и заставляют нас листать ленту еще и еще. "
+            "Черно-белый режим снижает эту нагрузку, делая телефон скучным, и помогает вернуть фокус на реальную жизнь.\n\n"
+            "[b]Как включить на телефоне:[/b]\n"
+            "1. Зайдите в Настройки -> Специальные возможности -> Цветовая коррекция (или 'Режим оттенков серого').\n"
+            "2. Включите 'Оттенки серого' (Grayscale).\n\n"
+            "[b]Или через компьютер (ADB):[/b]\n"
+            "1. Подключите телефон к ПК.\n"
+            "2. Введите в консоли:\n"
+            "adb shell settings put secure accessibility_display_daltonizer_enabled 1\n"
+            "adb shell settings put secure accessibility_display_daltonizer 0\n\n"
+            "[i]Этот режим невозможно включить в самом приложении из-за политики безопасности Android.[/i]"
+        )
+        
+        lbl = Label(text=info_text, markup=True, font_size='14sp', color=(0,0,0,1), halign='left', valign='top')
+        lbl.bind(width=lambda *x: lbl.setter('text_size')(lbl, (lbl.width, None)))
+        text_layout.add_widget(lbl)
+        scroll.add_widget(text_layout)
+        content.add_widget(scroll)
+        
+        btn = Button(text='Понятно', size_hint_y=0.2, background_color=(0.2,0.6,0.2,1))
+        popup = Popup(title='Инструкция: Серый экран', content=content, size_hint=(0.9, 0.8))
+        btn.bind(on_press=popup.dismiss)
+        content.add_widget(btn)
+        popup.open()
 
     def reset_data(self, instance):
         content = BoxLayout(orientation='vertical', padding=10, spacing=10)
@@ -613,19 +661,6 @@ class FocusApp(BoxLayout):
         content.add_widget(btn_box)
         popup.open()
 
-    def toggle_gray(self, instance, value):
-        status = 'on' if value else 'off'
-        self.db.set_setting('gray_scale', status)
-        if ANDROID:
-            try:
-                SettingsSecure = autoclass('android.provider.Settings$Secure')
-                resolver = mActivity.getContentResolver()
-                SettingsSecure.putInt(resolver, "accessibility_display_daltonizer_enabled", 1 if value else 0)
-                SettingsSecure.putString(resolver, "accessibility_display_daltonizer", "0")
-            except Exception as e:
-                print(f"Ошибка серого экрана: {e}")
-                self.show_popup_notification("Внимание", "Для глобального серого экрана нужно разрешение через ADB. Внутри приложения фильтр включен.")
-
     def activate_block(self, instance):
         minutes = int(self.block_spinner.text)
         if minutes <= 0: return
@@ -633,22 +668,25 @@ class FocusApp(BoxLayout):
         if ANDROID:
             try:
                 Settings = autoclass('android.provider.Settings')
+                # Проверяем разрешение на оверлей
                 if not Settings.canDrawOverlays(mActivity):
                     Intent = autoclass('android.content.Intent')
                     Uri = autoclass('android.net.Uri')
                     intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + mActivity.getPackageName()))
                     mActivity.startActivity(intent)
-                    self.show_popup_notification("Разрешение", "Пожалуйста, разрешите 'Поверх других приложений' и попробуйте снова.")
+                    self.show_popup_notification("Разрешение", "Пожалуйста, разрешите 'Поверх других приложений' и нажмите ВКЛ снова.")
                     return
             except Exception as e:
                 print("Permission check error:", e)
 
         self.db.set_setting('block_time', str(minutes))
         
+        # Включаем настоящий оверлей
         if ANDROID:
             show_android_overlay(minutes)
             Clock.schedule_once(lambda dt: hide_android_overlay(), minutes * 60)
         
+        # Показываем Kivy-окно (на случай ПК или для красоты)
         content = BoxLayout(orientation='vertical', padding=20, spacing=20)
         content.add_widget(Label(text=f'ТЕЛЕФОН ЗАБЛОКИРОВАН\n\nОсталось: {minutes} мин.', color=(1,1,1,1), font_size='24sp', halign='center', bold=True))
         unlock_btn = ModernButton(text='Экстренная разблокировка', size_hint_y=0.3)
