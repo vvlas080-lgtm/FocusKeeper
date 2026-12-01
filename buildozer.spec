@@ -5,7 +5,7 @@ package.domain = org.test
 source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,db
 version = 0.1
-requirements = python3,kivy==2.2.1,plyer,pyjnius
+requirements = python3,kivy,plyer,pyjnius
 orientation = portrait
 android.archs = arm64-v8a
 android.permissions = SYSTEM_ALERT_WINDOW, POST_NOTIFICATIONS, VIBRATE
